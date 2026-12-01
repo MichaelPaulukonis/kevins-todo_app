@@ -15,7 +15,8 @@ public class NoteUtils {
         // ToDo: Check for valid index?
         if (notes.remove(note) && index > notes.size()) { index = notes.size(); }   // Handle MOVE case
         note.setPosition(calculateNewPosition(notes, index));
-        LOG.debug("Set position for Note '{}' to {}", note.getName(), note.getPosition());
+        // ToDo: Switch to debug after I figure out how to turn it on and off easily
+        LOG.info("Set position for Note '{}' to {}", note.getName(), note.getPosition());
         note.setParent(null);   // This is kind of a cheesy hack which must be overridden in addChildNote()
         notes.add(index, note);
     }

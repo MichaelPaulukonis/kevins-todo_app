@@ -10,28 +10,27 @@ public class DBPositionTest extends DBTestBase {
     @Test
     public void addFirstNote() {
         testUser.addNote(getSimpleNote(), 0);
-        commitUserToDB(testUser);
-        assertEquals(1, retrieveTestUserFromDB().getNotes().size(), "Number of notes for user " + testUser.getName());
+        testUser = commitUserToDB(testUser);
+        assertEquals(1, testUser.getNotes().size(), "Number of notes for user " + testUser.getName());
+        assertEquals(10000.0, testUser.getNotes().getFirst().getPosition(), 0.0001, "Note position");
     }
 
     @Test
     public void addSecondNoteAbove() {
         testUser.addNote(getSimpleNote(), 0);
         testUser.addNote(getSimpleNote(), 0);
-        commitUserToDB(testUser);
-        // ToDo: Confirm correct note positions (top note should be 0.0)?
-        System.out.println("Position of 2nd note added: " + testUser.getNotes().getFirst().getPosition());
-        assertEquals(2, retrieveTestUserFromDB().getNotes().size(), "Number of notes for user " + testUser.getName());
+        testUser = commitUserToDB(testUser);
+        assertEquals(2, testUser.getNotes().size(), "Number of notes for user " + testUser.getName());
+        assertEquals(0.0, testUser.getNotes().getFirst().getPosition(), 0.0001, "Note position");
     }
 
     @Test
     public void addSecondNoteBelow() {
         testUser.addNote(getSimpleNote(), 0);
         testUser.addNote(getSimpleNote(), 1);
-        commitUserToDB(testUser);
-        // ToDo: Confirm correct note positions (last note should be 20000.0)?
-        System.out.println("Position of 2nd note added: " + testUser.getNotes().getLast().getPosition());
-        assertEquals(2, retrieveTestUserFromDB().getNotes().size(), "Number of notes for user " + testUser.getName());
+        testUser = commitUserToDB(testUser);
+        assertEquals(2, testUser.getNotes().size(), "Number of notes for user " + testUser.getName());
+        assertEquals(20000.0, testUser.getNotes().getLast().getPosition(), 0.0001, "Note position");
     }
 
     @Test
@@ -100,28 +99,35 @@ public class DBPositionTest extends DBTestBase {
     }
 
     @Test
-    public void notesAreRetrievedFromDBInPositionOrder() {
-        // Add notes out of position order
-        for (double position : new double[] {3.0, 5.0, 1.0, 4.0, 2.0}) {
-            Note newNote = getTestNote();
-            // Skipping the automated User position handling here
-            newNote.setPosition(position);
-            testUser.getNotes().add(newNote);
-        }
-        testUser = commitUserToDB(testUser);
-        testUser = retrieveUserFromDB(testUser);
-        double lastPosition = 0.0;
-        // Confirm that notes are retrieved from the DB in position order
-        for (int i = 0; i < testUser.getNotes().size(); i++) {
-            double currentPosition = testUser.getNotes().get(i).getPosition();
-            assertTrue(lastPosition < currentPosition, "Position of note at " + i
-                    + " (" + currentPosition + ") is greater than position of previous note (" + lastPosition + ")");
-            lastPosition = currentPosition;
-        }
+    public void userNotesAreRetrievedFromDBInPositionOrder() {
+        // Skip the automated User position handling here
+        createFiveLinkTestBedOutOfPositionOrder().forEach(link -> testUser.getNotes().add(link));
+        testUser = commitAndRetrieveTestUser(testUser);
+        assertNotesAreInPositionOrder(testUser.getNotes());
     }
 
+    @Test
+    public void childNotesAreRetrievedFromDBInPositionOrder() {
+        // ToDo: Add addChildren() method?
+        Note testNote = getTestNote();
+        for (Link link : createFiveLinkTestBedOutOfPositionOrder()) {
+            // Skip the automated Note position handling here and manually add parent
+            link.setParent(testNote);
+            testNote.getChildNotes().add(link);
+        }
+        testNote = commitAndRetrieveTestNote(testNote);
+        assertNotesAreInPositionOrder(testNote.getChildNotes());
+    }
+
+    @Test
+    public void linksAreRetrievedFromDBInPositionOrder() {
+        // ToDo: Clean up this code? Maybe add addChildren() and commitAndRetrieveTestNote()?
+        Note testNote = getTestNote();
+        // Skip the automated Note position handling here
+        for (Link link : createFiveLinkTestBedOutOfPositionOrder()) { testNote.getLinks().add(link); }
+        testNote = commitAndRetrieveTestNote(testNote);
+        assertNotesAreInPositionOrder(testNote.getLinks());
+    }
     // ToDo: Tests:
-    //  - Test ordering for child notes
-    //  - Test ordering for links
     //  - Test deletion as well?
 }

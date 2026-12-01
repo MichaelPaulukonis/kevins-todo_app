@@ -2,6 +2,7 @@ package server.database;
 
 import org.hibernate.Session;
 import org.junit.jupiter.api.*;
+import server.NoteTestHelper;
 import server.SearchCriteria;
 import server.categories.Category;
 import server.element.*;
@@ -36,9 +37,8 @@ public class DBSanityTest extends DBTestBase {
     @Test
     public void testDBConnection() {
         // This is a basic session sanity test
-        try (Session testSession = testSessionFactory.openSession()) {
-            assertTrue(testSession.isOpen(), "Test session is open");
-            assertFalse(testSession.getProperties().isEmpty(), "Expected non-empty properties for open DB session");
+        try {
+            NoteTestHelper.testDBConnection();
         } catch (Exception e) {
             fail("Failed to open DB session: " + e.getMessage());
         }
@@ -328,6 +328,18 @@ public class DBSanityTest extends DBTestBase {
         removeNoteFromDB(fetchedNote);
         assertEquals(0, retrieveAllNotesFromDB().size(), "Number of Notes in DB");
     }
+
+    @Test
+    public void removingNoteRemovesLinks() {
+        // ToDo: Create addChildren() test helper method?
+        Note testNote = getTestNote();
+        createFiveLinkTestBedOutOfPositionOrder().forEach(testNote::addLink);
+        Note fetchedNote = commitNoteToDB(testNote);
+        assertEquals(6, retrieveAllNotesFromDB().size(), "Number of Notes in DB");
+        removeNoteFromDB(fetchedNote);
+        assertEquals(0, retrieveAllNotesFromDB().size(), "Number of Notes in DB");
+    }
+
 
     @Test
     public void removeNoteWithCategoriesFromDB() {

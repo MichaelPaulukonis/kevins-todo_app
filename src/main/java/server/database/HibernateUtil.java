@@ -20,10 +20,11 @@ import static server.NoteUtils.*;
 public class HibernateUtil {
     protected static TransactionManager trxMgr;
 
-    public static SessionFactory getSessionFactory() { return getSessionFactory(false); }
-    public static SessionFactory getTestSessionFactory() { return getSessionFactory(true); }
+    public static void initializeProductionTransactionManager() { getSessionFactory(false); }
+    // ToDo: This should be temporary, for testing the UI communication layer
+    public static void initializeTestTransactionManager() { getSessionFactory(true); }
 
-    private static SessionFactory getSessionFactory(boolean isTest) {
+    protected static SessionFactory getSessionFactory(boolean isTest) {
         MetadataSources sources = new MetadataSources(getServiceRegistry(isTest));
         // All @Entity classes must be included here (looks like I don't need to include @Embeddable classes)
         for (Class<?> entity : new Class<?>[]{ User.class, NoteBase.class, Note.class, Entity.class, Contact.class,
@@ -184,6 +185,12 @@ public class HibernateUtil {
     public static <T extends NoteBase> T retrieveNoteFromDB(T note) {
         return trxMgr.runTransaction(session -> {
             return session.find(Hibernate.getClass(note), note.getId());
+        });
+    }
+
+    public static NoteBase retrieveNoteFromDB(Long id) {
+        return trxMgr.runTransaction(session -> {
+            return session.find(NoteBase.class, id);
         });
     }
 

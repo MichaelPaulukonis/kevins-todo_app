@@ -1,5 +1,6 @@
 package server;
 
+import org.hibernate.SessionFactory;
 import server.categories.Category;
 import server.categories.MediaType;
 import server.database.HibernateUtil;
@@ -10,18 +11,27 @@ import server.note.*;
 import java.time.LocalDateTime;
 import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static server.database.HibernateUtil.retrieveUserFromDB;
+import static org.junit.jupiter.api.Assertions.*;
 import static server.note.Contact.*;
 
 public class NoteTestHelper extends HibernateUtil {
+    private static SessionFactory testSessionFactory;
     private static final Random rand = new Random();
-    private static int noteNumber = 0;
-
 
     // ======================== Note Test Helper Methods ======================
     // ToDo: Will static variables work if the tests are run in parallel?
-    public static void resetNoteNumber() { noteNumber = 0; }
+    public static void initializeTestSessionFactory() { testSessionFactory = getSessionFactory(true); }
+    // ToDo: Add null test for testSessionFactory?
+    public static void resetTestDB() { testSessionFactory.getSchemaManager().truncateMappedObjects(); }
+    public static void closeTestSessionFactory() { if (testSessionFactory != null) { testSessionFactory.close(); }}
+    public static void testDBConnection() {
+        trxMgr.runTransaction(testSession -> {
+            assertTrue(testSession.isOpen(), "Test session is open");
+            assertFalse(testSession.getProperties().isEmpty(), "Expected non-empty properties for open DB session");
+        });
+    }
+
+    public static void resetNoteNumber() { noteNumber = 1; }
 
     public static Note createGenericTestNote() {
         return createGenericTestNote(null);
@@ -112,6 +122,29 @@ public class NoteTestHelper extends HibernateUtil {
         commitNoteToDB(new ScheduleItem("Event 5", null, "2020-07-03 10:00:01 AM"));
     }
 
+    // Used for position tests
+    public static List<Link> createFiveLinkTestBedOutOfPositionOrder() {
+        List<Link> links = new ArrayList<>();
+        for (double position : new double[] {3.0, 5.0, 1.0, 4.0, 2.0}) {
+            Link newLink = getGoogleLink();
+            newLink.setPosition(position);   // Skip the automated position handling here
+            links.add(newLink);
+        }
+        return links;
+    }
+
+    public static <T extends NoteBase> void assertNotesAreInPositionOrder(List<T> notes) {
+        assert !(notes == null || notes.isEmpty()): "Cannot check order on empty list";
+        double lastPosition = notes.getFirst().getPosition();
+        // Confirm that notes are retrieved from the DB in position order
+        for (int i = 1; i < notes.size(); i++) {
+            double currentPosition = notes.get(i).getPosition();
+            assertTrue(lastPosition < currentPosition, "Position of note at " + i
+                    + " (" + currentPosition + ") is greater than position of previous note (" + lastPosition + ")");
+            lastPosition = currentPosition;
+        }
+    }
+
     public static final int partitionCount = 4;
     // Creates notes for testing AND and OR category queries
     // ToDo: Document this method (I think the idea is to return notes with BOOK, FILM, both, or no tags)
@@ -133,25 +166,6 @@ public class NoteTestHelper extends HibernateUtil {
         return Set.copyOf(categories);
     }
 
-    public static NoteBase getSimpleNote() {
-        return new NoteBase("Simple Note 1", "Simple NoteBase object");
-    }
-
-    public static Note getTestNote() {
-        return new Note("Note #" + noteNumber, "Test note #" + noteNumber++);
-    }
-
-    private static int personNumber = 1;
-    public static Contact getTestPerson() {
-        return Contact.newPerson("FirstName" + personNumber, "LastName" + personNumber++);
-    }
-
-    private static int businessNumber = 1;
-    public static Contact getTestBusiness() {
-        return Contact.newBusiness("Business#" + businessNumber, "Description for business #" + businessNumber++);
-    }
-
-    public static User getTestUser() { return new User("Kevin Kraft"); }
     // ToDo: Temporary for testing (assumes the DB only has one user)
     public static User retrieveTestUserFromDB() {
         return trxMgr.runTransaction(session -> {
@@ -172,6 +186,27 @@ public class NoteTestHelper extends HibernateUtil {
         assertEquals(expected, contact.getEmails().size(), "Number of Emails");
     }
 
+    private static int noteNumber = 1;
+    public static NoteBase getSimpleNote() {
+        return new NoteBase("Simple Note #" + noteNumber, "NoteBase object" + noteNumber++);
+    }
+
+    public static Note getTestNote() {
+        return new Note("Note #" + noteNumber, "Test note #" + noteNumber++);
+    }
+
+    private static int personNumber = 1;
+    public static Contact getTestPerson() {
+        return Contact.newPerson("FirstName" + personNumber, "LastName" + personNumber++);
+    }
+
+    private static int businessNumber = 1;
+    public static Contact getTestBusiness() {
+        return Contact.newBusiness("Business#" + businessNumber, "Description for business #" + businessNumber++);
+    }
+
+    public static User getTestUser() { return new User("Kevin Kraft"); }
+
     public static Link getGoogleLink() {
         return new Link("Google", null, "http://google.com");
     }
@@ -182,7 +217,7 @@ public class NoteTestHelper extends HibernateUtil {
 
     private static int productNumber = 1;
     public static Product getTestProduct() {
-        return new Product("Product#" + productNumber++)
+        return new Product("Product #" + productNumber++)
                 .setOwner(getTestArtist()).setPrice(5.99).setType(MediaType.SONG);
     }
 
@@ -202,6 +237,10 @@ public class NoteTestHelper extends HibernateUtil {
             newNotes.add(createGenericTestNote());
         }
         return newNotes;
+    }
+
+    public static <T extends NoteBase> T commitAndRetrieveTestNote(T note) {
+        return retrieveNoteFromDB(commitNoteToDB(note));
     }
 
     public static List<NoteBase> commitAndRetrieveTestNotes(int noteCount) {

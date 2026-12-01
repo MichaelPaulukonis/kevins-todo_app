@@ -41,9 +41,10 @@ docker-compose up -d postgres  # just the DB, for local Gradle runs against it
 
 ## Conventions
 
-The domain model changes in most upstream PRs, so it isn't summarized here - read the code (`server.note`, `server.NoteOrganizer`, `server.SearchCriteria`); it's small.
+The domain model changes in most upstream PRs, so it isn't summarized here - read the code (`server.note`, `server.NotesApp`, `server.SearchCriteria`); it's small.
 
-- `server.NoteOrganizer` holds the in-memory note tree plus category and type indexes. Add/remove notes through it (`addNote`/`addChildNote`/`deleteNote`); mutating a note directly - including `NoteBase.addCategory` - silently bypasses the indexes.
+- `server.database.HibernateUtil` contains the code for communicating with the database. Add/remove notes through it (`commitNoteToDB`/`removeNoteFromDB`)
+- `server.NotesApp` represents the main program for launching the app and initializes the REST endpoints.
 - The code is heavily annotated with `// ToDo:` comments recording open design questions - read them before changing a class, and don't resolve them unilaterally.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->

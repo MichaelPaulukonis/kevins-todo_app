@@ -10,22 +10,17 @@ import java.util.Set;
 import static server.NoteTestHelper.*;
 
 public class DBTestBase {
-    static SessionFactory testSessionFactory;
     static User testUser;    // ToDo: Temporary placeholder
-    static final String defaultCategoryName = "NewCategory";
     static final Set<Category> testCategories = Set.of(Category.of("Category1"), Category.of("Category2"));
 
     @BeforeAll
     public static void setUpTestSessionFactory() {
-        testSessionFactory = getTestSessionFactory();
+        initializeTestSessionFactory();
     }
 
     @BeforeEach
     public void initialize() throws Exception {
-        if (testSessionFactory == null) {
-            throw new Exception("Failed to create Hibernate SessionFactory");
-        }
-        testSessionFactory.getSchemaManager().truncateMappedObjects();  // Clean up the DB before each test
+        resetTestDB();
         // ToDo: May not need this?
         testUser = getTestUser();
         // testUser = trxMgr.runTransaction(session -> { return session.merge(getTestUser()); });
@@ -39,8 +34,6 @@ public class DBTestBase {
 
     @AfterAll
     public static void closeSessionFactory() {
-        if (testSessionFactory != null) {
-            testSessionFactory.close();
-        }
+        closeTestSessionFactory();
     }
 }
