@@ -1,11 +1,11 @@
 package server.database;
 
-import jakarta.persistence.criteria.*;
-import org.hibernate.*;
-import org.jspecify.annotations.NonNull;
 import server.SearchCriteria;
 import server.categories.Category;
 import server.note.*;
+
+import jakarta.persistence.criteria.*;
+import org.hibernate.*;
 import org.hibernate.boot.*;
 import org.hibernate.boot.registry.*;
 import org.hibernate.cfg.Configuration;
@@ -13,19 +13,21 @@ import org.hibernate.cfg.Configuration;
 import java.io.InputStream;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.NonNull;
 
 import static server.NoteUtils.*;
 
 public class HibernateUtil {
     protected static TransactionManager trxMgr;
 
-    public static SessionFactory getSessionFactory() { return getSessionFactory(false); }
-    public static SessionFactory getTestSessionFactory() { return getSessionFactory(true); }
+    public static void initializeProductionTransactionManager() { getSessionFactory(false); }
+    // ToDo: This should be temporary, for testing the UI communication layer
+    public static void initializeTestTransactionManager() { getSessionFactory(true); }
 
-    private static SessionFactory getSessionFactory(boolean isTest) {
+    protected static SessionFactory getSessionFactory(boolean isTest) {
         MetadataSources sources = new MetadataSources(getServiceRegistry(isTest));
         // All @Entity classes must be included here (looks like I don't need to include @Embeddable classes)
-        for (Class<?> entity : new Class<?>[]{ NoteBase.class, Note.class, Entity.class, Contact.class,
+        for (Class<?> entity : new Class<?>[]{ User.class, NoteBase.class, Note.class, Entity.class, Contact.class,
                 Link.class, Product.class, ScheduleItem.class }) {
             sources.addAnnotatedClass(entity);
         }
@@ -61,8 +63,6 @@ public class HibernateUtil {
         if (isTestDB) {
             // ToDo: Confirm we are NOT pointing at the production DB here!
             //  - confirm that DB name includes "test"?
-            // This is required to avoid lazily initialization errors in the test code
-            config.setProperty("hibernate.enable_lazy_load_no_trans", "true");
             // Create and drop the DB for each test run
             config.setProperty("hibernate.hbm2ddl.auto", "create-drop");
         }
@@ -119,7 +119,25 @@ public class HibernateUtil {
         return false;
     }
 
-    // ToDo: Add retrieveNotesFromDB() to get all Note objects?
+    // ToDo: Add null check (assertion?)
+    public static User retrieveUserFromDB(User user) {
+        return trxMgr.runTransaction(session -> { return session.find(User.class, user.getId()); });
+    }
+
+    public static List<NoteBase> retrieveAllNotesFromDB() {
+        return trxMgr.runTransaction(session -> {
+            return session.createSelectionQuery("FROM NoteBase", NoteBase.class).getResultList();
+        });
+    }
+
+    public static List<ScheduleItem> retrieveScheduleFromDB() {
+        return trxMgr.runTransaction(session -> {
+            return session.createSelectionQuery("FROM ScheduleItem S ORDER BY S.date ASC", ScheduleItem.class)
+                    .getResultList();
+        });
+    }
+
+    // ToDo: Rewrite categoryExists()
     public static Set<Category> retrieveCategoriesFromDB() {
         return trxMgr.runTransaction(session -> {
             return session.createQuery("SELECT DISTINCT c FROM NoteBase n JOIN n.categories c", Category.class)
@@ -127,20 +145,31 @@ public class HibernateUtil {
         });
     }
 
-    // ToDo: Add query for returning ScheduleItems in timestamp order
-    // public List<ScheduleItem> retrieveScheduleFromDB() { }
-    // ToDo: Rewrite categoryExists()
+    public static User commitUserToDB(User user) {
+        return trxMgr.runTransaction(session -> { return session.merge(user); });
+    }
 
     public static <T extends NoteBase> T commitNoteToDB(T note) {
         return trxMgr.runTransaction(session -> { return session.merge(note); });
     }
 
     public static void removeNoteFromDB(NoteBase note) {
-        if (note == null || note.getId() == null) { return; }
+        if (note == null || note.getId() == null) {
+            if (note == null) {
+                LOG.error("Note is null: Cannot remove from DB");
+            }
+            else {
+                LOG.error("Unable to remove Note that has not been saved to DB: '{}'", note.getName());
+            }
+            return;
+        }
         trxMgr.runTransaction(session -> {
            NoteBase fetchedNote = session.find(NoteBase.class, note.getId());
            if (fetchedNote != null) {
                session.remove(fetchedNote);
+           }
+           else {
+               LOG.error("Unable to locate Note with ID {} for removal from DB", note.getId());
            }
         });
     }
@@ -152,16 +181,16 @@ public class HibernateUtil {
         });
     }
 
-    public static List<? extends NoteBase> retrieveNotes() {
-        return trxMgr.runTransaction(session -> {
-            return session.createQuery("SELECT n FROM NoteBase n", NoteBase.class).getResultList();
-        });
-    }
-
     // ToDo: Must give runTransaction() methods different names to avoid the two return calls
     public static <T extends NoteBase> T retrieveNoteFromDB(T note) {
         return trxMgr.runTransaction(session -> {
             return session.find(Hibernate.getClass(note), note.getId());
+        });
+    }
+
+    public static NoteBase retrieveNoteFromDB(Long id) {
+        return trxMgr.runTransaction(session -> {
+            return session.find(NoteBase.class, id);
         });
     }
 

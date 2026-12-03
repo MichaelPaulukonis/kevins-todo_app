@@ -1,5 +1,6 @@
 package server;
 
+import org.hibernate.SessionFactory;
 import server.categories.Category;
 import server.categories.MediaType;
 import server.database.HibernateUtil;
@@ -10,26 +11,33 @@ import server.note.*;
 import java.time.LocalDateTime;
 import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static server.note.Contact.*;
 
 public class NoteTestHelper extends HibernateUtil {
+    private static SessionFactory testSessionFactory;
     private static final Random rand = new Random();
-    private static final int defaultElementCount = 5;
-    private static int noteNumber = 0;
-
 
     // ======================== Note Test Helper Methods ======================
     // ToDo: Will static variables work if the tests are run in parallel?
-    public static void resetNoteNumber() {
-        noteNumber = 0;
+    public static void initializeTestSessionFactory() { testSessionFactory = getSessionFactory(true); }
+    // ToDo: Add null test for testSessionFactory?
+    public static void resetTestDB() { testSessionFactory.getSchemaManager().truncateMappedObjects(); }
+    public static void closeTestSessionFactory() { if (testSessionFactory != null) { testSessionFactory.close(); }}
+    public static void testDBConnection() {
+        trxMgr.runTransaction(testSession -> {
+            assertTrue(testSession.isOpen(), "Test session is open");
+            assertFalse(testSession.getProperties().isEmpty(), "Expected non-empty properties for open DB session");
+        });
     }
 
-    protected static Note createGenericTestNote() {
+    public static void resetNoteNumber() { noteNumber = 1; }
+
+    public static Note createGenericTestNote() {
         return createGenericTestNote(null);
     }
 
-    static final String defaultBaseName = "Test Note";
+    public static final String defaultBaseName = "Test Note";
     protected static Note createGenericTestNote(String baseName) {
         noteNumber++;
         // ToDo: MP: Use a GUID instead of adding noteNumber?
@@ -90,15 +98,6 @@ public class NoteTestHelper extends HibernateUtil {
         note.getChildNotes().clear();
     }
 
-    protected static List<NoteBase> createTestNotes(int noteCount) {
-        List<NoteBase> newNotes = new ArrayList<>(noteCount);
-        for (int i = 0; i < noteCount; i++) {
-            newNotes.add(createGenericTestNote());
-        }
-        return newNotes;
-    }
-
-
     public static void commitTestNotesWithNames(List<String> names) {
         for (String name : names) {
             commitNoteToDB(new Note(name));
@@ -115,7 +114,7 @@ public class NoteTestHelper extends HibernateUtil {
     }
 
     // Add 5 ScheduleItem notes in non-date order
-    public static void createScheduleItemTestBed() {
+    public static void createFiveScheduleItemTestBed() {
         commitNoteToDB(new ScheduleItem("Event 4", null, "2020-07-03 10:00:01 AM"));
         commitNoteToDB(new ScheduleItem("Event 1", null, "2020-07-01 09:00:00 PM"));
         commitNoteToDB(new ScheduleItem("Event 3", null, "2020-07-03 10:00:00 AM"));
@@ -123,20 +122,30 @@ public class NoteTestHelper extends HibernateUtil {
         commitNoteToDB(new ScheduleItem("Event 5", null, "2020-07-03 10:00:01 AM"));
     }
 
-    // ToDo: Add negative test case for this (ScheduleItem list out of order)?
-    // ToDo: Update this to read from the DB?
-    public static boolean verifyScheduleItemOrder(List<ScheduleItem> schedule) {
-        LocalDateTime lastDate = LocalDateTime.MAX;
-        for (ScheduleItem item : schedule) {
-            if (lastDate.isBefore(item.getDate())) {
-                return false;
-            }
-            lastDate = item.getDate();
+    // Used for position tests
+    public static List<Link> createFiveLinkTestBedOutOfPositionOrder() {
+        List<Link> links = new ArrayList<>();
+        for (double position : new double[] {3.0, 5.0, 1.0, 4.0, 2.0}) {
+            Link newLink = getGoogleLink();
+            newLink.setPosition(position);   // Skip the automated position handling here
+            links.add(newLink);
         }
-        return true;
+        return links;
     }
 
-    static final int partitionCount = 4;
+    public static <T extends NoteBase> void assertNotesAreInPositionOrder(List<T> notes) {
+        assert !(notes == null || notes.isEmpty()): "Cannot check order on empty list";
+        double lastPosition = notes.getFirst().getPosition();
+        // Confirm that notes are retrieved from the DB in position order
+        for (int i = 1; i < notes.size(); i++) {
+            double currentPosition = notes.get(i).getPosition();
+            assertTrue(lastPosition < currentPosition, "Position of note at " + i
+                    + " (" + currentPosition + ") is greater than position of previous note (" + lastPosition + ")");
+            lastPosition = currentPosition;
+        }
+    }
+
+    public static final int partitionCount = 4;
     // Creates notes for testing AND and OR category queries
     // ToDo: Document this method (I think the idea is to return notes with BOOK, FILM, both, or no tags)
     public static Set<Category> commitNotesWithMultipleCategories() {
@@ -157,16 +166,37 @@ public class NoteTestHelper extends HibernateUtil {
         return Set.copyOf(categories);
     }
 
+    // ToDo: Temporary for testing (assumes the DB only has one user)
+    public static User retrieveTestUserFromDB() {
+        return trxMgr.runTransaction(session -> {
+            return session.createSelectionQuery("FROM User", User.class).getResultList().getFirst();
+        });
+    }
+    public static User createFiveNoteTestBed() {
+        User testBedUser = getTestUser();
+        for (NoteBase note : createTestNotes(5)) {
+            testBedUser.addNoteAtEndOfList(note);
+        }
+        return commitUserToDB(testBedUser);
+    }
+
+    public static void assertContactHasExpectedNumberOfAddressesPhoneNumbersAndEmails(int expected, Contact contact) {
+        assertEquals(expected, contact.getAddresses().size(), "Number of addresses");
+        assertEquals(expected, contact.getPhoneNumbers().size(), "Number of Phone numbers");
+        assertEquals(expected, contact.getEmails().size(), "Number of Emails");
+    }
+
+    private static int noteNumber = 1;
     public static NoteBase getSimpleNote() {
-        return new NoteBase("Simple Note 1", "Simple NoteBase object");
+        return new NoteBase("Simple Note #" + noteNumber, "NoteBase object" + noteNumber++);
     }
 
     public static Note getTestNote() {
-        return new Note("Note#" + noteNumber, "Testing note #" + noteNumber++);
+        return new Note("Note #" + noteNumber, "Test note #" + noteNumber++);
     }
 
     private static int personNumber = 1;
-    protected static Contact getTestPerson() {
+    public static Contact getTestPerson() {
         return Contact.newPerson("FirstName" + personNumber, "LastName" + personNumber++);
     }
 
@@ -175,11 +205,7 @@ public class NoteTestHelper extends HibernateUtil {
         return Contact.newBusiness("Business#" + businessNumber, "Description for business #" + businessNumber++);
     }
 
-    public static void assertContactHasExpectedNumberOfAddressesPhoneNumbersAndEmails(int expected, Contact contact) {
-        assertEquals(expected, contact.getAddresses().size(), "Number of addresses");
-        assertEquals(expected, contact.getPhoneNumbers().size(), "Number of Phone numbers");
-        assertEquals(expected, contact.getEmails().size(), "Number of Emails");
-    }
+    public static User getTestUser() { return new User("Kevin Kraft"); }
 
     public static Link getGoogleLink() {
         return new Link("Google", null, "http://google.com");
@@ -191,7 +217,7 @@ public class NoteTestHelper extends HibernateUtil {
 
     private static int productNumber = 1;
     public static Product getTestProduct() {
-        return new Product("Product#" + productNumber++)
+        return new Product("Product #" + productNumber++)
                 .setOwner(getTestArtist()).setPrice(5.99).setType(MediaType.SONG);
     }
 
@@ -200,19 +226,25 @@ public class NoteTestHelper extends HibernateUtil {
         return new ScheduleItem("Event#" + eventNumber, null, LocalDateTime.now().plusDays(eventNumber++));
     }
 
-    protected static List<NoteBase> commitAndRetrieveTestNotes(int noteCount) {
+    public static User commitAndRetrieveTestUser(User user) {
+        User savedUser = commitUserToDB(user);
+        return retrieveUserFromDB(savedUser);
+    }
+
+    public static List<NoteBase> createTestNotes(int noteCount) {
         List<NoteBase> newNotes = new ArrayList<>(noteCount);
-        List<? extends NoteBase> notes = createTestNotes(noteCount);
-        for (NoteBase note : notes) {
-            newNotes.add(commitAndRetrieveTestNote(note));
+        for (int i = 0; i < noteCount; i++) {
+            newNotes.add(createGenericTestNote());
         }
         return newNotes;
     }
 
-    // ToDo: Replace this with commitNoteToDB()?
     public static <T extends NoteBase> T commitAndRetrieveTestNote(T note) {
-        T fetchedNote = commitNoteToDB(note);
-        assert fetchedNote != null : "Failed to fetch " + note.getClass() + " with ID " + note.getId();
-        return fetchedNote;
+        return retrieveNoteFromDB(commitNoteToDB(note));
+    }
+
+    public static List<NoteBase> commitAndRetrieveTestNotes(int noteCount) {
+        return createTestNotes(noteCount).stream().map(note -> Objects.requireNonNull(commitNoteToDB(note),
+                "Failed to commit Note to DB: " + note.getName())).toList();
     }
 }

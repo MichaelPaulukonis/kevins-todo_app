@@ -1,5 +1,7 @@
-package server;
+package server.database;
 
+import server.NoteTestHelper;
+import server.SearchCriteria;
 import server.categories.Category;
 import server.note.*;
 import server.categories.MediaType;
@@ -16,9 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 //  - Notes with and without categories
 //  - Sub-notes with and without categories
 //  - Notes and sub-notes with different class types
-// ToDo: Add tests for various note types, categories, and child notes (need to set up test data)
-//  * Search in sub-notes
-public class SearchTest extends TestBase {
+//  - Note marked "completed"
+public class DBSearchTest extends DBTestBase {
     // ToDo: Set up data providers for search tests after moving to TestNG
     @Test
     public void commitSingleNoteWithCategory() {
@@ -65,7 +66,7 @@ public class SearchTest extends TestBase {
         commitTestNotesWithCategories(numberOfCategorizedNotes, null);    // Create notes with random categories
         // This is identical to the above test except for this line adding uncategorized notes
         commitTestNotesWithCategories(numberOfUncategorizedNotes, Set.of());        // Create uncategorized notes
-            assertEquals(numberOfCategorizedNotes + numberOfUncategorizedNotes, retrieveNotes().size(),
+            assertEquals(numberOfCategorizedNotes + numberOfUncategorizedNotes, retrieveAllNotesFromDB().size(),
                     "Total number of notes");
             int total = 0;
             for (Category cat : retrieveCategoriesFromDB()) {
@@ -161,7 +162,7 @@ public class SearchTest extends TestBase {
 
     @Test
     public void getNotesByNameAndClass() {
-        createScheduleItemTestBed();
+        createFiveScheduleItemTestBed();
         String name = "Test Name 1";
         commitNoteToDB(new ScheduleItem(name, null, "2020-07-01 09:00:00 PM"));
         SearchCriteria criteria = new SearchCriteria().setNoteClass(ScheduleItem.class).setNameMatch(name);
@@ -171,7 +172,7 @@ public class SearchTest extends TestBase {
 
     @Test
     public void getNotesByNamePatternAndClass() {
-        createScheduleItemTestBed();
+        createFiveScheduleItemTestBed();
         SearchCriteria criteria = new SearchCriteria().setNoteClass(ScheduleItem.class);
         assertEquals(5, findMatchingNotesInDB(criteria).size(), "Total number of ScheduleItem notes");
         String pattern = "Event [1-3]";
@@ -203,7 +204,7 @@ public class SearchTest extends TestBase {
     static final String baseName = "Event";
     @Test
     public void getNotesByNameClassAndCategory() {
-        createScheduleItemTestBed();   // This creates 5 ScheduleItem notes with no category assigned
+        createFiveScheduleItemTestBed();   // This creates 5 ScheduleItem notes with no category assigned
         commitNoteToDB(new ScheduleItem(baseName + " 6", null, "2020-07-07 09:00:00 PM").addCategories(testCategories));
         commitNoteToDB(new ScheduleItem(baseName + " 7", null, "2020-07-08 09:00:00 PM").addCategory("Category1"));
         commitNoteToDB(new ScheduleItem(baseName + " 8", null, "2020-07-09 09:00:00 PM").addCategory("Category2"));
@@ -216,7 +217,7 @@ public class SearchTest extends TestBase {
 
     @Test
     public void getNotesByNamePatternClassAndCategory() {
-        createScheduleItemTestBed();   // This creates 5 ScheduleItem notes with no category assigned
+        createFiveScheduleItemTestBed();   // This creates 5 ScheduleItem notes with no category assigned
         String pattern = "Event \\d";
         commitNoteToDB(new ScheduleItem(baseName + " 6", null, "2020-07-07 09:00:00 PM").addCategories(testCategories));
         commitNoteToDB(new ScheduleItem(baseName + " 7", null, "2020-07-08 09:00:00 PM").addCategories(testCategories));
