@@ -74,6 +74,15 @@ The domain model changes in most upstream PRs, so it isn't summarized here - rea
 - `server.NoteOrganizer` holds the in-memory note tree plus category and type indexes. Add/remove notes through it (`addNote`/`addChildNote`/`deleteNote`); mutating a note directly - including `NoteBase.addCategory` - silently bypasses the indexes.
 - The code is heavily annotated with `// ToDo:` comments recording open design questions - read them before changing a class, and don't resolve them unilaterally.
 
+## Reviewing Upstream PRs
+
+When reviewing a PR from Kevin (`kkraft714/todo_app`):
+
+1. **Sync and isolate**: `git fetch upstream` and `git fetch upstream pull/<N>/head:pr-<N>`, then create a worktree and run the full `./gradlew test` suite against Postgres (`todo_postgres` on port `5455`).
+2. **Adversarial audit**: After an initial review pass, launch an independent `research` subagent to challenge your findings and audit surrounding domain/framework interactions (Jackson, Hibernate, Javalin). Verify framework behavior against source or `javap` on the Gradle cache rather than inferring.
+3. **Separate PR vs. base**: Distinguish issues introduced in the PR diff (`gh pr diff <N>`) from pre-existing issues on `upstream/main`.
+4. **Confirm before posting**: Present the summary first and wait for approval before posting. First round = `COMMENT` review with inline findings (not request-changes; Kevin leads). After Kevin responds, generally `APPROVE`, leaving any remaining notes as inline comments. Clean up the temporary worktree afterward.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
 ## Beads Issue Tracker
 
