@@ -76,12 +76,12 @@ The domain model changes in most upstream PRs, so it isn't summarized here - rea
 
 ## Reviewing Upstream PRs
 
-When reviewing a PR from Kevin (`kkraft714/todo_app`):
+Use the `upstream-pr-review` skill with these repo-specific settings:
 
-1. **Sync and isolate**: `git fetch upstream` and `git fetch upstream pull/<N>/head:pr-<N>`, then create a worktree and run the full `./gradlew test` suite against Postgres (`todo_postgres` on port `5455`).
-2. **Adversarial audit**: After an initial review pass, launch an independent `research` subagent to challenge your findings and audit surrounding domain/framework interactions (Jackson, Hibernate, Javalin). Verify framework behavior against source or `javap` on the Gradle cache rather than inferring.
-3. **Separate PR vs. base**: Distinguish issues introduced in the PR diff (`gh pr diff <N>`) from pre-existing issues on `upstream/main`.
-4. **Confirm before posting**: Present the summary first and wait for approval before posting. First round = `COMMENT` review with inline findings (not request-changes; Kevin leads). After Kevin responds, generally `APPROVE`, leaving any remaining notes as inline comments. Clean up the temporary worktree afterward.
+- **Upstream repo:** `kkraft714/todo_app` (remote `upstream`, base `main`)
+- **Full test suite:** `docker-compose up -d postgres` then `DB_USERNAME=postgres DB_PASSWORD=postgres DB_PORT=5455 DB_TEST_NAME=todo_db ./gradlew test` (check `build/test-results/test/TEST-*.xml`)
+- **Framework verification:** verify Jackson, Hibernate, and Javalin behavior via source or `javap` on `~/.gradle/caches` rather than inferring
+- **Review policy:** first round = `COMMENT` review with inline findings (not request-changes; Kevin leads); after Kevin responds, generally `APPROVE` with remaining inline notes
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
 ## Beads Issue Tracker
